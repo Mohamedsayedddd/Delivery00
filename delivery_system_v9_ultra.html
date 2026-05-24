@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام إدارة التوصيل - النسخة الترا V9</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body { font-family: 'Cairo', sans-serif; background-color: #f3f4f6; }
+        .card { background: white; border-radius: 0.5rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .status-badge { @apply px-3 py-1 rounded-full text-[10px] font-bold inline-block; }
+        
+        /* Excel Style Table */
+        .excel-table { border-collapse: collapse; width: 100%; background: white; }
+        .excel-table th { @apply bg-gray-100 text-gray-700 font-bold text-xs p-4 border border-gray-300 text-center uppercase; }
+        .excel-table td { @apply p-5 text-sm border border-gray-200 text-gray-700 text-center align-middle; line-height: 1.6; }
+        .excel-table tr:hover { background-color: #f0f7ff; }
+        
+        .col-pickup { background-color: #f0f9ff; font-weight: 700; color: #0369a1; }
+        .col-dropoff { background-color: #f0fdf4; font-weight: 700; color: #15803d; }
+        .col-money { font-weight: 700; background-color: #fdfaf1; }
+        
+        .dot { height: 10px; width: 10px; border-radius: 50%; display: inline-block; margin-left: 5px; }
+        .dot-active { background-color: #10b981; box-shadow: 0 0 8px #10b981; }
+        .dot-inactive { background-color: #9ca3af; }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <div class="flex h-screen overflow-hidden">
+        <!-- Sidebar -->
+        <aside id="sidebar" class="bg-slate-900 text-white w-64 flex-shrink-0 hidden md:flex flex-col no-print shadow-xl">
+            <div class="p-5 text-xl font-bold text-center border-b border-slate-800 flex items-center justify-center gap-2">
+                <i class="fas fa-truck-fast text-indigo-400"></i> نظام التوصيل V9
+            </div>
+            <nav class="flex-1 overflow-y-auto p-4 space-y-1">
+                <a href="#" onclick="showTab('dashboard')" class="flex items-center p-3 hover:bg-slate-800 rounded-lg transition"><i class="fas fa-chart-pie ml-3 text-indigo-300 w-5"></i> لوحة التحكم</a>
+                <a href="#" onclick="showTab('delegates')" class="flex items-center p-3 hover:bg-slate-800 rounded-lg transition"><i class="fas fa-motorcycle ml-3 text-indigo-300 w-5"></i> المناديب</a>
+                <a href="#" onclick="showTab('customers')" class="flex items-center p-3 hover:bg-slate-800 rounded-lg transition"><i class="fas fa-users ml-3 text-indigo-300 w-5"></i> العملاء</a>
+                <a href="#" onclick="showTab('orders')" class="flex items-center p-3 hover:bg-slate-800 rounded-lg transition"><i class="fas fa-box ml-3 text-indigo-300 w-5"></i> الطلبات</a>
+                <a href="#" onclick="showTab('delegate-archive')" class="flex items-center p-3 hover:bg-slate-800 rounded-lg transition"><i class="fas fa-folder-open ml-3 text-amber-400 w-5"></i> أرشيف المناديب</a>
+                <a href="#" onclick="showTab('notifications')" class="flex items-center p-3 hover:bg-slate-800 rounded-lg transition relative"><i class="fas fa-bell ml-3 text-indigo-300 w-5"></i> الإشعارات<span id="notif-badge-sidebar" class="absolute left-3 top-3 bg-red-500 text-white text-[10px] rounded-full h-4 w-4 flex items-center justify-center hidden border-2 border-slate-900">0</span></a>
+                <a href="#" onclick="showTab('archive')" class="flex items-center p-3 hover:bg-slate-800 rounded-lg transition"><i class="fas fa-history ml-3 text-indigo-300 w-5"></i> الأرشيف اليومي</a>
+                <a href="#" onclick="showTab('reports')" class="flex items-center p-3 hover:bg-slate-800 rounded-lg transition border-t border-slate-800 pt-4 mt-4"><i class="fas fa-file-invoice-dollar ml-3 text-green-400 w-5"></i> التقارير المالية</a>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="flex-1 overflow-y-auto relative">
+            <header class="bg-white shadow-sm p-4 flex justify-between items-center no-print sticky top-0 z-10 border-b">
+                <button onclick="toggleSidebar()" class="md:hidden text-gray-600"><i class="fas fa-bars text-xl"></i></button>
+                <div id="current-tab-title" class="text-lg font-bold text-gray-800">لوحة التحكم</div>
+                <div class="flex items-center gap-4">
+                    <div class="relative cursor-pointer p-2 hover:bg-gray-100 rounded-full transition" onclick="showTab('notifications')">
+                        <i class="fas fa-bell text-gray-500 text-lg"></i>
+                        <span id="notif-count" class="absolute top-1 right-1 bg-red-500 text-white text-[9px] rounded-full h-4 w-4 flex items-center justify-center hidden border-2 border-white font-bold">0</span>
+                    </div>
+                    <div class="h-9 w-9 bg-indigo-600 rounded-lg flex items-center justify-center text-white font-bold shadow-lg shadow-indigo-200">A</div>
+                </div>
+            </header>
+
+            <div class="p-6 max-w-[1600px] mx-auto">
+                <!-- Dashboard Tab -->
+                <div id="dashboard" class="tab-content active">
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+                        <div class="card p-5 border-r-4 border-blue-500 bg-white"><p class="text-gray-400 text-[10px] font-bold uppercase mb-1">طلبات اليوم</p><p class="text-2xl font-bold text-gray-800" id="stat-today-orders">0</p></div>
+                        <div class="card p-5 border-r-4 border-emerald-500 bg-white"><p class="text-gray-400 text-[10px] font-bold uppercase mb-1">إجمالي التحصيل</p><p class="text-2xl font-bold text-gray-800" id="stat-total-cash">0 ج.م</p></div>
+                        <div class="card p-5 border-r-4 border-indigo-500 bg-white"><p class="text-gray-400 text-[10px] font-bold uppercase mb-1">خدمة التوصيل</p><p class="text-2xl font-bold text-gray-800" id="stat-total-delivery">0 ج.م</p></div>
+                        <div class="card p-5 border-r-4 border-amber-500 bg-white"><p class="text-gray-400 text-[10px] font-bold uppercase mb-1">مناديب نشطون</p><p class="text-2xl font-bold text-gray-800" id="stat-active-drivers">0</p></div>
+                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-8">
+                        <div class="lg:col-span-3">
+                            <div class="card overflow-hidden border border-gray-300">
+                                <div class="p-3 border-b flex justify-between items-center bg-gray-50"><h3 class="font-bold text-gray-700 text-sm"><i class="fas fa-table ml-2"></i>أحدث الطلبات</h3><button onclick="showTab('orders')" class="text-indigo-600 text-xs font-bold hover:underline">عرض الكل</button></div>
+                                <div class="overflow-x-auto"><table class="excel-table"><thead><tr><th>ID</th><th>العميل</th><th>الاستلام</th><th>التسليم</th><th>التوصيل</th><th>التحصيل</th><th>المندوب</th><th>الحالة</th></tr></thead><tbody id="recent-orders-list"></tbody></table></div>
+                            </div>
+                        </div>
+                        <div class="lg:col-span-1"><div class="card border border-gray-300 overflow-hidden h-full"><div class="p-3 border-b bg-gray-50 font-bold text-gray-700 text-sm flex items-center"><i class="fas fa-id-card-clip ml-2"></i> حالة المناديب</div><div class="p-2 divide-y divide-gray-100" id="dashboard-delegates-status"></div></div></div>
+                    </div>
+                </div>
+
+                <!-- Orders Tab -->
+                <div id="orders" class="tab-content">
+                    <div class="flex justify-between items-center mb-6"><h2 class="text-2xl font-bold text-gray-800">إدارة الطلبات</h2><button onclick="openModal('order-modal')" class="bg-indigo-600 text-white px-6 py-3 rounded-lg hover:bg-indigo-700 transition flex items-center gap-2 font-bold shadow-lg shadow-indigo-100"><i class="fas fa-plus-circle"></i> إضافة طلب جديد</button></div>
+                    <div class="card p-3 mb-6 flex flex-wrap gap-4 items-center border border-gray-300">
+                        <div class="flex-1 relative"><i class="fas fa-search absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"></i><input type="text" id="order-search" oninput="searchOrders()" placeholder="بحث بالاسم، الهاتف، أو رقم الطلب..." class="w-full pr-10 p-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                    </div>
+                    <div class="card overflow-hidden border border-gray-300 shadow-xl">
+                        <div class="overflow-x-auto"><table class="excel-table"><thead><tr><th>ID</th><th>العميل</th><th>المستلم</th><th>الاستلام</th><th>التسليم</th><th>التوصيل</th><th>التحصيل</th><th>المندوب</th><th>الحالة</th><th>الإجراءات</th></tr></thead><tbody id="orders-table-body"></tbody></table></div>
+                    </div>
+                </div>
+
+                <!-- Delegates Tab -->
+                <div id="delegates" class="tab-content">
+                    <div class="flex justify-between items-center mb-6"><h2 class="text-2xl font-bold text-gray-800">إدارة المناديب</h2><button onclick="openModal('delegate-modal')" class="bg-indigo-600 text-white px-5 py-2.5 rounded-lg hover:bg-indigo-700 transition font-bold shadow-lg shadow-indigo-100">إضافة مندوب</button></div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6" id="delegates-grid"></div>
+                </div>
+
+                <!-- Delegate Archive Tab -->
+                <div id="delegate-archive" class="tab-content">
+                    <h2 class="text-2xl font-bold mb-6 text-gray-800">أرشيف المناديب التفصيلي</h2>
+                    <div class="card p-6 mb-8 border border-gray-300">
+                        <label class="block text-xs font-bold text-gray-400 uppercase mb-2">اختر المندوب لعرض أرشيفه</label>
+                        <select id="archive-delegate-select" onchange="renderDelegateArchive()" class="w-full md:w-64 p-3 bg-gray-50 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-amber-500"></select>
+                    </div>
+                    <div id="delegate-archive-content" class="card overflow-hidden border border-gray-300 shadow-xl hidden">
+                        <table class="excel-table">
+                            <thead><tr><th>التاريخ</th><th>ID الطلب</th><th>العميل</th><th>المستلم</th><th>الاستلام</th><th>التسليم</th><th>توصيل</th><th>تحصيل</th></tr></thead>
+                            <tbody id="delegate-archive-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Customers Tab -->
+                <div id="customers" class="tab-content">
+                    <div class="flex justify-between items-center mb-6"><h2 class="text-2xl font-bold text-gray-800">قاعدة العملاء</h2><button onclick="openModal('customer-modal')" class="bg-indigo-600 text-white px-5 py-2.5 rounded-lg hover:bg-indigo-700 transition font-bold shadow-lg shadow-indigo-100">إضافة عميل</button></div>
+                    <div class="card overflow-hidden border border-gray-300 shadow-lg">
+                        <table class="excel-table"><thead><tr><th>الاسم</th><th>الهاتف</th><th>العنوان</th><th>إجمالي الطلبات</th><th>الإجراءات</th></tr></thead><tbody id="customers-table-body"></tbody></table>
+                    </div>
+                </div>
+
+                <!-- Reports Tab -->
+                <div id="reports" class="tab-content">
+                    <h2 class="text-2xl font-bold mb-6 text-gray-800">التقارير المالية</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+                        <div class="card p-6 bg-slate-900 text-white shadow-xl"><p class="text-slate-400 text-xs font-bold uppercase mb-1">صافي أرباح التوصيل</p><p class="text-3xl font-bold" id="report-net-delivery">0 ج.م</p></div>
+                        <div class="card p-6 border-r-4 border-emerald-500 bg-white shadow-lg"><p class="text-gray-400 text-xs font-bold uppercase mb-1">إجمالي التحصيل</p><p class="text-3xl font-bold text-gray-800" id="report-total-cod">0 ج.م</p></div>
+                        <div class="card p-6 border-r-4 border-rose-500 bg-white shadow-lg"><p class="text-gray-400 text-xs font-bold uppercase mb-1">إجمالي المصاريف</p><p class="text-3xl font-bold text-gray-800" id="report-total-expenses">0 ج.م</p></div>
+                        <div class="card p-6 border-r-4 border-amber-500 bg-white shadow-lg"><p class="text-gray-400 text-xs font-bold uppercase mb-1">إجمالي السلف</p><p class="text-3xl font-bold text-gray-800" id="report-total-advances">0 ج.م</p></div>
+                    </div>
+                    <div class="card overflow-hidden border border-gray-300 shadow-xl"><table class="excel-table"><thead><tr class="bg-gray-50"><th>المندوب</th><th>عدد الطلبات</th><th>إجمالي التوصيل</th><th>إجمالي التحصيل</th></tr></thead><tbody id="reports-delegate-table"></tbody></table></div>
+                </div>
+
+                <!-- Notifications Tab -->
+                <div id="notifications" class="tab-content">
+                    <div class="flex justify-between items-center mb-6"><h2 class="text-2xl font-bold text-gray-800">مركز الإشعارات</h2><div class="flex gap-4"><button onclick="markAllNotifsRead()" class="text-indigo-600 text-xs font-bold hover:underline">تحديد الكل كمقروء</button><button onclick="clearNotifications()" class="text-rose-600 text-xs font-bold hover:underline">مسح الكل</button></div></div>
+                    <div id="notifications-list" class="space-y-3 max-w-4xl"></div>
+                </div>
+
+                <!-- Daily Archive Tab -->
+                <div id="archive" class="tab-content">
+                    <h2 class="text-2xl font-bold mb-6 text-gray-800">الأرشيف اليومي</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4" id="archive-days-list"></div>
+                    <div id="archive-detail" class="mt-8 hidden">
+                        <div class="flex justify-between items-center mb-4 p-4 bg-gray-50 rounded border border-gray-300"><h3 class="text-lg font-bold" id="archive-date-title"></h3><button onclick="closeArchiveDetail()" class="text-gray-400 hover:text-black"><i class="fas fa-times-circle text-xl"></i></button></div>
+                        <div class="card overflow-hidden border border-gray-300 shadow-xl"><table class="excel-table"><thead><tr><th>ID</th><th>العميل</th><th>الاستلام</th><th>التسليم</th><th>توصيل</th><th>تحصيل</th><th>الحالة</th></tr></thead><tbody id="archive-table-body"></tbody></table></div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- MODALS -->
+    <!-- Order Modal -->
+    <div id="order-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl w-full max-w-3xl p-6 shadow-2xl overflow-y-auto max-h-[90vh]">
+            <h3 class="text-xl font-bold mb-6 text-gray-800 border-b pb-4" id="order-modal-title">إضافة طلب جديد</h3>
+            <form id="order-form" onsubmit="handleOrderSubmit(event)">
+                <input type="hidden" id="order-id-hidden">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Sender Info -->
+                    <div class="bg-blue-50/50 p-4 rounded-lg border border-blue-100 space-y-4">
+                        <h4 class="font-bold text-blue-700 text-xs uppercase flex items-center gap-2"><i class="fas fa-user-tie"></i> بيانات العميل (المرسل)</h4>
+                        <div><label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">اسم العميل</label><input type="text" id="order-customer" list="customers-list" oninput="autoFillData(this.value, 'sender')" class="w-full p-2.5 bg-white border border-gray-300 rounded outline-none focus:ring-2 focus:ring-blue-500" required></div>
+                        <div><label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">رقم الهاتف</label><input type="text" id="order-phone" class="w-full p-2.5 bg-white border border-gray-300 rounded outline-none" required></div>
+                        <div><label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">منطقة الاستلام</label><input type="text" id="order-pickup" class="w-full p-2.5 bg-white border border-gray-300 rounded outline-none" required></div>
+                    </div>
+                    <!-- Receiver Info -->
+                    <div class="bg-emerald-50/50 p-4 rounded-lg border border-emerald-100 space-y-4">
+                        <h4 class="font-bold text-emerald-700 text-xs uppercase flex items-center gap-2"><i class="fas fa-user"></i> بيانات المستلم</h4>
+                        <div><label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">اسم المستلم</label><input type="text" id="order-receiver" list="customers-list" oninput="autoFillData(this.value, 'receiver')" class="w-full p-2.5 bg-white border border-gray-300 rounded outline-none focus:ring-2 focus:ring-emerald-500"></div>
+                        <div><label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">رقم هاتف المستلم</label><input type="text" id="order-receiver-phone" class="w-full p-2.5 bg-white border border-gray-300 rounded outline-none"></div>
+                        <div><label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">منطقة التسليم</label><input type="text" id="order-dropoff" class="w-full p-2.5 bg-white border border-gray-300 rounded outline-none" required></div>
+                    </div>
+                    <!-- Finance & Delivery -->
+                    <div class="md:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-4 border-t pt-4">
+                        <div><label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">خدمة التوصيل (ج.م)</label><input type="number" id="order-delivery-fee" class="w-full p-2.5 bg-gray-50 border border-gray-300 rounded outline-none" required></div>
+                        <div><label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">مبلغ التحصيل (COD)</label><input type="number" id="order-cod" class="w-full p-2.5 bg-gray-50 border border-gray-300 rounded outline-none" required></div>
+                        <div><label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">المندوب (النشطون فقط)</label><select id="order-delegate" class="w-full p-2.5 bg-gray-50 border border-gray-300 rounded outline-none"></select></div>
+                        <div class="md:col-span-3"><label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">الحالة</label><select id="order-status" class="w-full p-2.5 bg-gray-50 border border-gray-300 rounded outline-none"><option value="pending_assignment">بانتظار تعيين مندوب</option><option value="جاري التنفيذ">جاري التنفيذ</option><option value="في الطريق">في الطريق</option><option value="تم التسليم">تم التسليم</option><option value="راجع">راجع</option></select></div>
+                        <div class="md:col-span-3"><label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">ملاحظات</label><textarea id="order-notes" class="w-full p-2.5 bg-gray-50 border border-gray-300 rounded outline-none h-16"></textarea></div>
+                    </div>
+                </div>
+                <datalist id="customers-list"></datalist>
+                <div class="mt-8 flex justify-end gap-3 border-t pt-6"><button type="button" onclick="closeModal('order-modal')" class="px-6 py-2.5 text-gray-500 font-bold hover:bg-gray-100 rounded-lg">إلغاء</button><button type="submit" class="px-6 py-2.5 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 shadow-lg">حفظ الطلب</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Delegate Task Viewer Modal -->
+    <div id="delegate-tasks-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl w-full max-w-5xl p-6 shadow-2xl overflow-y-auto max-h-[90vh]">
+            <div class="flex justify-between items-center mb-6 border-b pb-4"><h3 class="text-xl font-bold text-gray-800" id="task-modal-title">طلبات المندوب</h3><button onclick="closeModal('delegate-tasks-modal')" class="text-gray-400 hover:text-black"><i class="fas fa-times-circle text-xl"></i></button></div>
+            <div class="overflow-x-auto"><table class="excel-table"><thead><tr><th>ID</th><th>العميل</th><th>المستلم</th><th>الاستلام</th><th>التسليم</th><th>تحصيل</th><th>الحالة</th><th>واتساب</th></tr></thead><tbody id="delegate-tasks-table-body"></tbody></table></div>
+        </div>
+    </div>
+
+    <!-- Customer Modal (Add/Edit) -->
+    <div id="customer-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl w-full max-w-md p-6 shadow-2xl">
+            <h3 class="text-xl font-bold mb-6 text-gray-800 border-b pb-4" id="customer-modal-title">إضافة عميل جديد</h3>
+            <form id="customer-form" onsubmit="handleCustomerSubmit(event)">
+                <input type="hidden" id="cust-id-hidden">
+                <div class="space-y-4">
+                    <div><label class="block text-xs font-bold text-gray-400 uppercase mb-1">الاسم</label><input type="text" id="cust-name" class="w-full p-3 bg-gray-50 border border-gray-300 rounded-lg outline-none" required></div>
+                    <div><label class="block text-xs font-bold text-gray-400 uppercase mb-1">الهاتف</label><input type="text" id="cust-phone" class="w-full p-3 bg-gray-50 border border-gray-300 rounded-lg outline-none" required></div>
+                    <div><label class="block text-xs font-bold text-gray-400 uppercase mb-1">العنوان الافتراضي</label><input type="text" id="cust-address" class="w-full p-3 bg-gray-50 border border-gray-300 rounded-lg outline-none" required></div>
+                </div>
+                <div class="mt-8 flex justify-end gap-3 border-t pt-4"><button type="button" onclick="closeModal('customer-modal')" class="px-5 py-2 text-gray-500 font-bold hover:bg-gray-100 rounded-lg">إلغاء</button><button type="submit" class="px-5 py-2 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700">حفظ</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Delegate Modal -->
+    <div id="delegate-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl w-full max-w-md p-6 shadow-2xl">
+            <h3 class="text-xl font-bold mb-6 text-gray-800 border-b pb-4" id="delegate-modal-title">إضافة مندوب</h3>
+            <form id="delegate-form" onsubmit="handleDelegateSubmit(event)">
+                <input type="hidden" id="delegate-id">
+                <div class="space-y-4">
+                    <div><label class="block text-xs font-bold text-gray-400 uppercase mb-1">الاسم</label><input type="text" id="delegate-name" class="w-full p-3 bg-gray-50 border border-gray-300 rounded-lg outline-none" required></div>
+                    <div><label class="block text-xs font-bold text-gray-400 uppercase mb-1">الهاتف</label><input type="text" id="delegate-phone" class="w-full p-3 bg-gray-50 border border-gray-300 rounded-lg outline-none" required></div>
+                    <div><label class="block text-xs font-bold text-gray-400 uppercase mb-1">الوسيلة</label><select id="delegate-type" class="w-full p-3 bg-gray-50 border border-gray-300 rounded-lg outline-none"><option value="سيارة">سيارة</option><option value="موتوسيكل">موتوسيكل</option><option value="عجلة">عجلة</option></select></div>
+                </div>
+                <div class="mt-8 flex justify-end gap-3 border-t pt-4"><button type="button" onclick="closeModal('delegate-modal')" class="px-5 py-2 text-gray-500 font-bold hover:bg-gray-100 rounded-lg">إلغاء</button><button type="submit" class="px-5 py-2 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700">حفظ</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Day Modal -->
+    <div id="day-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl w-full max-w-md p-6 shadow-2xl">
+            <h3 class="text-xl font-bold mb-6 text-gray-800 border-b pb-4" id="day-modal-title">يوم المندوب</h3>
+            <form id="day-form" onsubmit="handleDayAction(event)">
+                <input type="hidden" id="day-delegate-id"><input type="hidden" id="day-action-type">
+                <div id="day-modal-content" class="space-y-4"></div>
+                <div class="mt-8 flex justify-end gap-3 border-t pt-4"><button type="button" onclick="closeModal('day-modal')" class="px-5 py-2 text-gray-500 font-bold hover:bg-gray-100 rounded-lg">إلغاء</button><button type="submit" id="day-submit-btn" class="px-5 py-2 bg-emerald-600 text-white font-bold rounded-lg hover:bg-emerald-700">تأكيد</button></div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Data Initialization
+        let delegates = JSON.parse(localStorage.getItem('delegates')) || [];
+        let orders = JSON.parse(localStorage.getItem('orders')) || [];
+        let customers = JSON.parse(localStorage.getItem('customers')) || [];
+        let notifications = JSON.parse(localStorage.getItem('notifications')) || [];
+        let archive = JSON.parse(localStorage.getItem('archive')) || {};
+        let delegateArchive = JSON.parse(localStorage.getItem('delegateArchive')) || {};
+        let orderCounter = parseInt(localStorage.getItem('orderCounter')) || 1;
+        let lastArchiveDate = localStorage.getItem('lastArchiveDate') || "";
+        let financialHistory = JSON.parse(localStorage.getItem('financialHistory')) || { totalExpenses: 0, totalAdvances: 0 };
+
+        function saveData() {
+            localStorage.setItem('delegates', JSON.stringify(delegates));
+            localStorage.setItem('orders', JSON.stringify(orders));
+            localStorage.setItem('customers', JSON.stringify(customers));
+            localStorage.setItem('notifications', JSON.stringify(notifications));
+            localStorage.setItem('archive', JSON.stringify(archive));
+            localStorage.setItem('delegateArchive', JSON.stringify(delegateArchive));
+            localStorage.setItem('orderCounter', orderCounter.toString());
+            localStorage.setItem('financialHistory', JSON.stringify(financialHistory));
+            localStorage.setItem('lastArchiveDate', lastArchiveDate);
+        }
+
+        function showTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            const titles = { 'dashboard': 'لوحة التحكم', 'delegates': 'المناديب', 'customers': 'العملاء', 'orders': 'الطلبات', 'notifications': 'الإشعارات', 'archive': 'الأرشيف اليومي', 'reports': 'التقارير المالية', 'delegate-archive': 'أرشيف المناديب' };
+            document.getElementById('current-tab-title').innerText = titles[tabId];
+            if(window.innerWidth < 768) toggleSidebar();
+            updateDashboard();
+            if(tabId === 'delegates') renderDelegates();
+            if(tabId === 'orders') renderOrders();
+            if(tabId === 'customers') renderCustomers();
+            if(tabId === 'notifications') renderNotifications();
+            if(tabId === 'archive') renderArchive();
+            if(tabId === 'reports') renderReports();
+            if(tabId === 'delegate-archive') updateArchiveDelegateSelect();
+        }
+
+        function toggleSidebar() { const sb = document.getElementById('sidebar'); sb.classList.toggle('hidden'); sb.classList.toggle('flex'); }
+
+        // WhatsApp Integration
+        function sendToWhatsApp(orderId) {
+            const o = orders.find(x => x.id === orderId) || Object.values(archive).flat().find(x => x.id === orderId);
+            const d = delegates.find(x => x.id == o.delegateId);
+            if (!d) { alert('يجب تعيين مندوب أولاً!'); return; }
+            const text = `📦 *طلب جديد رقم: ${o.id}*\n👤 *العميل:* ${o.customer}\n📱 *هاتف العميل:* ${o.phone}\n📍 *الاستلام:* ${o.pickup}\n-------------------\n🎯 *المستلم:* ${o.receiver || 'غير محدد'}\n📱 *هاتف المستلم:* ${o.receiverPhone || 'غير محدد'}\n📍 *التسليم:* ${o.dropoff}\n💰 *التحصيل:* ${o.cod} ج.م\n📝 *ملاحظات:* ${o.notes || 'لا يوجد'}`;
+            window.open(`https://wa.me/2${d.phone}?text=${encodeURIComponent(text)}`, '_blank');
+        }
+
+        // Smart Auto-fill
+        function autoFillData(name, type) {
+            const c = customers.find(x => x.name === name);
+            if (c) {
+                if (type === 'sender') {
+                    document.getElementById('order-phone').value = c.phone;
+                    document.getElementById('order-pickup').value = c.address;
+                } else {
+                    document.getElementById('order-receiver-phone').value = c.phone;
+                    document.getElementById('order-dropoff').value = c.address;
+                }
+            }
+        }
+
+        // Delegate Tasks Viewer
+        function openDelegateTasks(delegateId) {
+            const d = delegates.find(x => x.id == delegateId);
+            const dOrders = orders.filter(o => o.delegateId == delegateId);
+            document.getElementById('task-modal-title').innerText = `طلبات المندوب: ${d.name} (${dOrders.length} طلب)`;
+            const tbody = document.getElementById('delegate-tasks-table-body');
+            tbody.innerHTML = dOrders.length ? dOrders.map(o => `<tr>
+                <td class="col-id">${o.id}</td>
+                <td>${o.customer}</td>
+                <td>${o.receiver || '-'}</td>
+                <td class="col-pickup">${o.pickup}</td>
+                <td class="col-dropoff">${o.dropoff}</td>
+                <td class="col-money">${o.cod}</td>
+                <td><span class="status-badge ${getStatusColor(o.status)}">${o.status}</span></td>
+                <td><button onclick="sendToWhatsApp('${o.id}')" class="text-emerald-500 text-lg hover:scale-125 transition-all"><i class="fab fa-whatsapp"></i></button></td>
+            </tr>`).join('') : '<tr><td colspan="8" class="p-10 text-center text-gray-400">لا توجد طلبات مسندة حالياً</td></tr>';
+            openModal('delegate-tasks-modal');
+        }
+
+        // Table Rendering
+        function renderOrders(filteredOrders = orders) {
+            const grid = document.getElementById('orders-table-body');
+            const recentGrid = document.getElementById('recent-orders-list');
+            const rowsHtml = (data, isFull = true) => data.map(o => {
+                const d = delegates.find(x => x.id == o.delegateId);
+                return `<tr>
+                    <td class="col-id">${o.id}</td>
+                    <td><div class="font-bold text-gray-800">${o.customer}</div><div class="text-[10px] text-gray-400 font-bold">${o.phone}</div></td>
+                    ${isFull ? `<td><div class="font-bold text-gray-800">${o.receiver || '-'}</div><div class="text-[10px] text-gray-400 font-bold">${o.receiverPhone || ''}</div></td>` : ''}
+                    <td class="col-pickup">${o.pickup}</td><td class="col-dropoff">${o.dropoff}</td>
+                    <td class="col-money">${o.deliveryFee}</td><td class="col-money text-indigo-700">${o.cod}</td>
+                    <td class="text-xs font-bold">${d ? d.name : '⚠️ غير معين'}</td>
+                    <td><span class="status-badge ${getStatusColor(o.status)}">${getStatusText(o.status)}</span></td>
+                    ${isFull ? `<td><div class="flex justify-center gap-3">
+                        <button onclick="sendToWhatsApp('${o.id}')" class="text-emerald-500 hover:scale-125 transition-all"><i class="fab fa-whatsapp"></i></button>
+                        <button onclick="editOrder('${o.id}')" class="text-indigo-600 hover:scale-125 transition-all"><i class="fas fa-edit"></i></button>
+                        <button onclick="deleteOrder('${o.id}')" class="text-rose-400 hover:scale-125 transition-all"><i class="fas fa-trash"></i></button>
+                    </div></td>` : ''}
+                </tr>`;
+            }).join('');
+            if (grid) grid.innerHTML = filteredOrders.length ? rowsHtml(filteredOrders) : '<tr><td colspan="10" class="p-10 text-center text-gray-400 font-bold">لا توجد نتائج</td></tr>';
+            if (recentGrid) { const recent = orders.slice(-5).reverse(); recentGrid.innerHTML = recent.length ? rowsHtml(recent, false) : '<tr><td colspan="8" class="p-10 text-center text-gray-400">بانتظار أول طلب...</td></tr>'; }
+        }
+
+        function getStatusColor(status) { const map = { 'pending_assignment': 'bg-amber-100 text-amber-700', 'جاري التنفيذ': 'bg-blue-100 text-blue-700', 'في الطريق': 'bg-indigo-100 text-indigo-700', 'تم التسليم': 'bg-emerald-100 text-emerald-700', 'راجع': 'bg-rose-100 text-rose-700' }; return map[status] || 'bg-gray-100 text-gray-700'; }
+        function getStatusText(status) { return status === 'pending_assignment' ? 'بانتظار مندوب' : status; }
+        function searchOrders() { const query = document.getElementById('order-search').value.toLowerCase(); const filtered = orders.filter(o => o.id.toLowerCase().includes(query) || o.customer.toLowerCase().includes(query) || o.phone.includes(query) || (o.receiver && o.receiver.toLowerCase().includes(query))); renderOrders(filtered); }
+
+        // Delegate Management
+        function renderDelegates() {
+            const grid = document.getElementById('delegates-grid');
+            grid.innerHTML = delegates.map(d => {
+                const isActive = d.isActive;
+                return `<div class="card p-5 border border-gray-300 border-t-4 ${isActive ? 'border-t-emerald-500 cursor-pointer hover:shadow-lg transition' : 'border-t-gray-400'}" onclick="${isActive ? `openDelegateTasks(${d.id})` : ''}">
+                    <div class="flex justify-between items-start mb-4">
+                        <div><h3 class="font-bold text-gray-800">${d.name}</h3><p class="text-[10px] text-gray-400 font-bold uppercase">${d.phone} • ${d.type}</p></div>
+                        <span class="status-badge ${isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600'}">${isActive ? 'نشط' : 'غير نشط'}</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 mb-4">
+                        <div class="bg-gray-50 p-2 border border-gray-200 rounded"><span class="block text-[8px] text-gray-400 uppercase">التحصيل اليوم</span><span class="text-xs font-bold">${isActive ? calculateDelegateCollected(d.id) : 0} ج.م</span></div>
+                        <div class="bg-indigo-50 p-2 border border-indigo-100 rounded"><span class="block text-[8px] text-indigo-400 uppercase">طلبات اليوم</span><span class="text-xs font-bold">${isActive ? orders.filter(o => o.delegateId == d.id).length : 0}</span></div>
+                    </div>
+                    <div class="flex gap-2" onclick="event.stopPropagation()">
+                        ${!isActive ? `<button onclick="openDayModal(${d.id}, 'start')" class="flex-1 bg-emerald-600 text-white py-2.5 rounded text-xs font-bold shadow-md hover:bg-emerald-700 transition">بدء اليوم</button>` : `<button onclick="openDayModal(${d.id}, 'close')" class="flex-1 bg-rose-500 text-white py-2.5 rounded text-xs font-bold shadow-md hover:bg-rose-600 transition">تقفيل اليوم</button>`}
+                        <button onclick="editDelegate(${d.id})" class="bg-gray-100 p-2 border border-gray-200 rounded text-gray-400 hover:bg-gray-200"><i class="fas fa-edit"></i></button>
+                    </div>
+                </div>`;
+            }).join('');
+            updateDelegateSelects();
+        }
+
+        function calculateDelegateCollected(delegateId) { return orders.filter(o => o.delegateId == delegateId && o.status === 'تم التسليم').reduce((sum, o) => sum + (o.cod || 0), 0); }
+        function calculateDelegateDelivery(delegateId) { return orders.filter(o => o.delegateId == delegateId && o.status === 'تم التسليم').reduce((sum, o) => sum + (o.deliveryFee || 0), 0); }
+
+        function openDayModal(id, type) {
+            const d = delegates.find(x => x.id == id);
+            document.getElementById('day-delegate-id').value = id; document.getElementById('day-action-type').value = type;
+            const content = document.getElementById('day-modal-content'); const title = document.getElementById('day-modal-title');
+            if (type === 'start') {
+                title.innerText = `بدء وردية: ${d.name}`;
+                content.innerHTML = `<div><label class="block text-xs font-bold text-gray-400 uppercase mb-1">العهدة المستلمة</label><input type="number" id="day-custody" class="w-full p-3 bg-gray-50 border border-gray-300 rounded-lg outline-none" value="0" required></div>`;
+            } else {
+                title.innerText = `تقفيل حساب: ${d.name}`;
+                const collected = calculateDelegateCollected(id); const deliveryFees = calculateDelegateDelivery(id);
+                content.innerHTML = `<div class="bg-slate-800 text-white p-5 rounded-lg space-y-2 mb-4"><div class="flex justify-between font-bold text-xl text-emerald-400"><span>المستحق توريده:</span><span>${collected + deliveryFees + d.dailyData.custody} ج.م</span></div></div>
+                <div class="grid grid-cols-2 gap-4"><div><label class="block text-[9px] font-bold text-gray-400 mb-1 uppercase">سلفة</label><input type="number" id="day-advance" class="w-full p-2.5 border border-gray-300 rounded-lg" value="0"></div><div><label class="block text-[9px] font-bold text-gray-400 mb-1 uppercase">مصاريف</label><input type="number" id="day-expenses" class="w-full p-2.5 border border-gray-300 rounded-lg" value="0"></div></div>
+                <div class="pt-6 border-t border-dashed font-bold text-center text-gray-800">الصافي للتوريد: <span id="final-calc" class="text-3xl text-emerald-600">${collected + deliveryFees + d.dailyData.custody}</span> ج.م</div>`;
+                const calc = () => { const adv = parseFloat(document.getElementById('day-advance').value) || 0; const exp = parseFloat(document.getElementById('day-expenses').value) || 0; document.getElementById('final-calc').innerText = (collected + deliveryFees + d.dailyData.custody - adv - exp); };
+                setTimeout(() => { document.getElementById('day-advance').addEventListener('input', calc); document.getElementById('day-expenses').addEventListener('input', calc); }, 100);
+            }
+            openModal('day-modal');
+        }
+
+        function handleDayAction(e) {
+            e.preventDefault();
+            const id = document.getElementById('day-delegate-id').value; const type = document.getElementById('day-action-type').value; const d = delegates.find(x => x.id == id);
+            if (type === 'start') { d.isActive = true; d.dailyData = { custody: parseFloat(document.getElementById('day-custody').value) || 0 }; addNotification("المندوبين", `بدأ المندوب ${d.name} ورديته`, "success"); }
+            else {
+                const adv = parseFloat(document.getElementById('day-advance').value) || 0; const exp = parseFloat(document.getElementById('day-expenses').value) || 0;
+                const total = (calculateDelegateCollected(id) + calculateDelegateDelivery(id) + d.dailyData.custody - adv - exp);
+                financialHistory.totalExpenses += exp; financialHistory.totalAdvances += adv;
+                // Archive delegate specific orders
+                const dOrders = orders.filter(o => o.delegateId == id);
+                if (!delegateArchive[id]) delegateArchive[id] = [];
+                const today = new Date().toLocaleDateString('ar-EG');
+                dOrders.forEach(o => delegateArchive[id].push({ ...o, archiveDate: today }));
+                d.isActive = false; d.dailyData = null;
+                addNotification("التقفيل", `تم تقفيل وردية ${d.name}. توريد: ${total} ج.م`, "warning");
+            }
+            saveData(); renderDelegates(); renderDashboardDelegateStatus(); closeModal('day-modal'); updateDashboard();
+        }
+
+        // Customer CRM
+        function renderCustomers() {
+            const tbody = document.getElementById('customers-table-body'); const datalist = document.getElementById('customers-list');
+            if (!customers.length) { tbody.innerHTML = '<tr><td colspan="5" class="p-10 text-center text-gray-400">لا يوجد عملاء مسجلين</td></tr>'; return; }
+            tbody.innerHTML = customers.map(c => `<tr><td class="font-bold text-gray-800">${c.name}</td><td class="font-bold">${c.phone}</td><td class="text-gray-400 text-xs">${c.address || '-'}</td><td class="font-bold text-indigo-600">${orders.filter(o => o.customer === c.name).length}</td><td><div class="flex justify-center gap-3"><button onclick="editCustomer('${c.phone}')" class="text-indigo-600"><i class="fas fa-edit"></i></button><button onclick="deleteCustomer('${c.phone}')" class="text-rose-400"><i class="fas fa-trash"></i></button></div></td></tr>`).join('');
+            datalist.innerHTML = customers.map(c => `<option value="${c.name}">`).join('');
+        }
+        function handleCustomerSubmit(e) {
+            e.preventDefault();
+            const id = document.getElementById('cust-id-hidden').value; const name = document.getElementById('cust-name').value; const phone = document.getElementById('cust-phone').value; const address = document.getElementById('cust-address').value;
+            if (id) { const idx = customers.findIndex(c => c.phone === id); customers[idx] = { name, phone, address }; }
+            else { if (customers.find(c => c.phone === phone)) { alert('رقم الهاتف مسجل مسبقاً!'); return; } customers.push({ name, phone, address }); }
+            saveData(); renderCustomers(); closeModal('customer-modal'); e.target.reset();
+        }
+        function editCustomer(phone) { const c = customers.find(x => x.phone === phone); document.getElementById('cust-id-hidden').value = c.phone; document.getElementById('cust-name').value = c.name; document.getElementById('cust-phone').value = c.phone; document.getElementById('cust-address').value = c.address; document.getElementById('customer-modal-title').innerText = "تعديل بيانات العميل"; openModal('customer-modal'); }
+        function deleteCustomer(phone) { if(confirm('هل أنت متأكد من حذف العميل؟')) { customers = customers.filter(c => c.phone !== phone); saveData(); renderCustomers(); } }
+
+        // Order Logic
+        function handleOrderSubmit(e) {
+            e.preventDefault();
+            const idHidden = document.getElementById('order-id-hidden').value; const delegateId = document.getElementById('order-delegate').value;
+            if (delegateId) { const d = delegates.find(x => x.id == delegateId); if (d && !d.isActive) { alert('المندوب غير نشط!'); return; } }
+            const orderData = {
+                customer: document.getElementById('order-customer').value, phone: document.getElementById('order-phone').value,
+                receiver: document.getElementById('order-receiver').value, receiverPhone: document.getElementById('order-receiver-phone').value,
+                pickup: document.getElementById('order-pickup').value, dropoff: document.getElementById('order-dropoff').value,
+                deliveryFee: parseFloat(document.getElementById('order-delivery-fee').value) || 0, cod: parseFloat(document.getElementById('order-cod').value) || 0,
+                delegateId: delegateId, status: document.getElementById('order-status').value, notes: document.getElementById('order-notes').value, timestamp: new Date().toISOString()
+            };
+            if (!customers.find(c => c.name === orderData.customer)) customers.push({ name: orderData.customer, phone: orderData.phone, address: orderData.pickup });
+            if (idHidden) { const idx = orders.findIndex(o => o.id === idHidden); orders[idx] = { ...orders[idx], ...orderData }; }
+            else { const newId = `#${String(orderCounter).padStart(4, '0')}`; orders.push({ id: newId, ...orderData }); orderCounter++; }
+            saveData(); renderOrders(); renderCustomers(); closeModal('order-modal'); e.target.reset(); updateDashboard();
+        }
+        function editOrder(id) {
+            const o = orders.find(x => x.id === id);
+            document.getElementById('order-id-hidden').value = o.id; document.getElementById('order-customer').value = o.customer; document.getElementById('order-phone').value = o.phone;
+            document.getElementById('order-receiver').value = o.receiver || ''; document.getElementById('order-receiver-phone').value = o.receiverPhone || '';
+            document.getElementById('order-pickup').value = o.pickup; document.getElementById('order-dropoff').value = o.dropoff;
+            document.getElementById('order-delivery-fee').value = o.deliveryFee; document.getElementById('order-cod').value = o.cod;
+            document.getElementById('order-delegate').value = o.delegateId; document.getElementById('order-status').value = o.status; document.getElementById('order-notes').value = o.notes;
+            document.getElementById('order-modal-title').innerText = `تعديل الطلب ${o.id}`; openModal('order-modal');
+        }
+        function deleteOrder(id) { if(confirm('حذف؟')) { orders = orders.filter(o => o.id !== id); saveData(); renderOrders(); updateDashboard(); } }
+
+        // Delegate Archive Logic
+        function updateArchiveDelegateSelect() {
+            const el = document.getElementById('archive-delegate-select');
+            el.innerHTML = '<option value="">-- اختر مندوب --</option>' + delegates.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+        }
+        function renderDelegateArchive() {
+            const delegateId = document.getElementById('archive-delegate-select').value;
+            const container = document.getElementById('delegate-archive-content');
+            const tbody = document.getElementById('delegate-archive-table-body');
+            if (!delegateId || !delegateArchive[delegateId]) { container.classList.add('hidden'); return; }
+            container.classList.remove('hidden');
+            const data = delegateArchive[delegateId];
+            tbody.innerHTML = data.map(o => `<tr>
+                <td class="text-xs text-gray-400">${o.archiveDate || '-'}</td>
+                <td class="col-id">${o.id}</td><td>${o.customer}</td><td>${o.receiver || '-'}</td>
+                <td class="col-pickup">${o.pickup}</td><td class="col-dropoff">${o.dropoff}</td>
+                <td class="col-money">${o.deliveryFee}</td><td class="col-money text-indigo-700">${o.cod}</td>
+            </tr>`).join('');
+        }
+
+        // Notifications & Dashboard
+        function addNotification(title, description, type = 'info') { notifications.unshift({ id: Date.now(), title, description, type, date: new Date().toLocaleDateString('ar-EG'), time: new Date().toLocaleTimeString('ar-EG', {hour: '2-digit', minute:'2-digit'}), isRead: false }); saveData(); updateNotifBadge(); }
+        function updateNotifBadge() { const unreadCount = notifications.filter(n => !n.isRead).length; const badge = document.getElementById('notif-count'); const sidebarBadge = document.getElementById('notif-badge-sidebar'); [badge, sidebarBadge].forEach(el => { if (unreadCount > 0) { el.innerText = unreadCount; el.classList.remove('hidden'); } else { el.classList.add('hidden'); } }); }
+        function renderNotifications() { const list = document.getElementById('notifications-list'); list.innerHTML = notifications.map(n => `<div class="p-4 border border-gray-200 rounded shadow-sm bg-white flex justify-between items-center ${n.isRead ? 'opacity-50' : ''}"><div><p class="font-bold text-gray-800 text-sm">${n.title}</p><p class="text-xs text-gray-600">${n.description}</p></div><button onclick="deleteNotif(${n.id})" class="text-rose-400"><i class="fas fa-trash"></i></button></div>`).join(''); }
+        function deleteNotif(id) { notifications = notifications.filter(n => n.id !== id); saveData(); updateNotifBadge(); renderNotifications(); }
+        function markAllNotifsRead() { notifications.forEach(n => n.isRead = true); saveData(); updateNotifBadge(); renderNotifications(); }
+        function clearNotifications() { notifications = []; saveData(); updateNotifBadge(); renderNotifications(); }
+
+        function renderDashboardDelegateStatus() {
+            const container = document.getElementById('dashboard-delegates-status');
+            container.innerHTML = delegates.map(d => `<div class="flex items-center justify-between p-3 cursor-pointer hover:bg-gray-50" onclick="${d.isActive ? `openDelegateTasks(${d.id})` : ''}"><div class="flex items-center"><span class="dot ${d.isActive ? 'dot-active' : 'dot-inactive'}"></span><span class="text-xs font-bold text-gray-700">${d.name}</span></div><span class="text-[10px] ${d.isActive ? 'text-emerald-600' : 'text-gray-400'} font-bold">${d.isActive ? 'نشط الآن' : 'غير نشط'}</span></div>`).join('');
+        }
+
+        function updateDashboard() {
+            document.getElementById('stat-today-orders').innerText = orders.length;
+            const delivered = orders.filter(o => o.status === 'تم التسليم');
+            document.getElementById('stat-total-cash').innerText = delivered.reduce((sum, o) => sum + o.cod, 0) + ' ج.م';
+            document.getElementById('stat-total-delivery').innerText = delivered.reduce((sum, o) => sum + o.deliveryFee, 0) + ' ج.م';
+            document.getElementById('stat-active-drivers').innerText = delegates.filter(d => d.isActive).length;
+            renderOrders(); renderDashboardDelegateStatus();
+        }
+
+        function renderReports() {
+            const delivered = orders.filter(o => o.status === 'تم التسليم');
+            const totalDelivery = delivered.reduce((sum, o) => sum + o.deliveryFee, 0);
+            document.getElementById('report-total-cod').innerText = delivered.reduce((sum, o) => sum + o.cod, 0) + ' ج.م';
+            document.getElementById('report-total-expenses').innerText = financialHistory.totalExpenses + ' ج.م';
+            document.getElementById('report-total-advances').innerText = financialHistory.totalAdvances + ' ج.م';
+            document.getElementById('report-net-delivery').innerText = (totalDelivery - financialHistory.totalExpenses) + ' ج.م';
+            const tbody = document.getElementById('reports-delegate-table');
+            tbody.innerHTML = delegates.map(d => {
+                const dDelivered = orders.filter(o => o.delegateId == d.id && o.status === 'تم التسليم');
+                return `<tr><td class="font-bold">${d.name}</td><td>${dDelivered.length}</td><td class="font-bold text-indigo-600">${dDelivered.reduce((sum, o) => sum + o.deliveryFee, 0)} ج.م</td><td class="font-bold">${dDelivered.reduce((sum, o) => sum + o.cod, 0)} ج.م</td></tr>`;
+            }).join('');
+        }
+
+        function renderArchive() {
+            const container = document.getElementById('archive-days-list'); const dates = Object.keys(archive).sort().reverse();
+            container.innerHTML = dates.map(date => `<div onclick="showArchiveDetail('${date}')" class="card p-5 border border-gray-300 hover:border-indigo-600 cursor-pointer transition shadow-sm group"><h4 class="font-bold text-gray-800">${date}</h4><p class="text-[10px] mt-2 text-indigo-500 font-bold">${archive[date].length} طلب</p></div>`).join('');
+        }
+        function showArchiveDetail(date) { const data = archive[date]; document.getElementById('archive-date-title').innerText = `أرشيف يوم ${date}`; document.getElementById('archive-detail').classList.remove('hidden'); const tbody = document.getElementById('archive-table-body'); tbody.innerHTML = data.map(o => `<tr><td class="col-id">${o.id}</td><td>${o.customer}</td><td class="col-pickup">${o.pickup}</td><td class="col-dropoff">${o.dropoff}</td><td class="col-money">${o.deliveryFee}</td><td class="col-money text-indigo-700">${o.cod}</td><td><span class="status-badge ${getStatusColor(o.status)}">${o.status}</span></td></tr>`).join(''); }
+        function closeArchiveDetail() { document.getElementById('archive-detail').classList.add('hidden'); }
+
+        function checkAutoArchive() {
+            const today = new Date().toISOString().split('T')[0];
+            if (lastArchiveDate !== "" && lastArchiveDate !== today) {
+                if (orders.length > 0) { archive[lastArchiveDate] = [...orders]; orders = []; orderCounter = 1; delegates.forEach(d => { d.isActive = false; d.dailyData = null; }); }
+            }
+            lastArchiveDate = today; saveData();
+        }
+
+        function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+        function closeModal(id) { document.getElementById(id).classList.add('hidden'); if (id === 'order-modal') { document.getElementById('order-form').reset(); document.getElementById('order-id-hidden').value = ''; } if (id === 'customer-modal') { document.getElementById('customer-form').reset(); document.getElementById('cust-id-hidden').value = ''; } }
+        
+        function handleDelegateSubmit(e) { e.preventDefault(); const id = document.getElementById('delegate-id').value; const data = { name: document.getElementById('delegate-name').value, phone: document.getElementById('delegate-phone').value, type: document.getElementById('delegate-type').value }; if (id) { const idx = delegates.findIndex(d => d.id == id); delegates[idx] = { ...delegates[idx], ...data }; } else { delegates.push({ id: Date.now(), ...data, isActive: false, dailyData: null }); } saveData(); renderDelegates(); renderDashboardDelegateStatus(); closeModal('delegate-modal'); updateDashboard(); }
+        function editDelegate(id) { const d = delegates.find(x => x.id == id); document.getElementById('delegate-id').value = d.id; document.getElementById('delegate-name').value = d.name; document.getElementById('delegate-phone').value = d.phone; document.getElementById('delegate-type').value = d.type; document.getElementById('delegate-modal-title').innerText = "تعديل بيانات المندوب"; openModal('delegate-modal'); }
+        function updateDelegateSelects() { const el = document.getElementById('order-delegate'); if (!el) return; const activeOnes = delegates.filter(d => d.isActive); el.innerHTML = '<option value="">بدون مندوب</option>' + activeOnes.map(d => `<option value="${d.id}">${d.name}</option>`).join(''); }
+
+        // Initial Load
+        checkAutoArchive(); updateDashboard(); updateNotifBadge(); renderDelegates(); renderCustomers();
+        setInterval(checkAutoArchive, 60000);
+    </script>
+</body>
+</html>
